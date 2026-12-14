@@ -1,25 +1,14 @@
-"""MP2 · Mini-RAG — Starter Template
-====================================
-
-You'll build a complete RAG pipeline over the Sherlock Holmes corpus in this
-file. Fill in every TODO. The reference solution is ~250 lines, but yours can
-be shorter or longer — what matters is that it works end-to-end.
-
-Pipeline you're building:
+"""
+Pipeline:
     corpus/*.txt  →  chunks  →  embeddings  →  Qdrant
                                                   ↓
                               question  →  retrieve  →  answer + citations
-
-Run sequence (once you've filled in the TODOs):
+Run sequence:
     pip install -r requirements.txt
     source .env                 # exports your OpenAI + Qdrant credentials
     python mp2_rag.py ingest    # builds the collection (run once)
     python mp2_rag.py ask       # interactive Q&A loop
     python mp2_rag.py validate  # runs against data/predefined_questions.jsonl
-
-Tip: get the CORE pipeline working FIRST (Steps 1-7 below), THEN come back to
-polish and add your 3 questions. Don't try to perfect each step before moving
-on — you'll learn more from a rough end-to-end loop than a polished half.
 """
 from __future__ import annotations
 
@@ -44,8 +33,8 @@ COLLECTION_NAME   = "mp2_sherlock"
 EMBEDDING_MODEL   = "text-embedding-3-small"
 EMBEDDING_DIM     = 1536
 CHAT_MODEL        = "gpt-4o-mini"
-TARGET_CHUNK_SIZE = 500   # characters
-CHUNK_OVERLAP     = 80    # characters
+TARGET_CHUNK_SIZE = 750   # characters
+CHUNK_OVERLAP     = 110    # characters
 
 openai = OpenAI()
 qdrant = QdrantClient(
@@ -57,10 +46,14 @@ qdrant = QdrantClient(
 # ─── Step 1: Load the corpus ────────────────────────────────────────────
 
 def load_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
-    """Read every .txt file in the corpus directory.
+    """Read every non-empty UTF-8 .txt file in the corpus directory.
 
-    Returns a list of dicts, each with: source (filename), title (first line),
-    and text (full content).
+    Args:
+        corpus_dir: Directory containing the corpus text files.
+
+    Returns:
+        A list of dictionaries containing the source filename, title (the first
+        non-empty line), and stripped full text.
     """
     corpus_dir = Path(corpus_dir)
     documents: list[dict[str, Any]] = []
@@ -89,8 +82,14 @@ def load_corpus(corpus_dir: Path) -> list[dict[str, Any]]:
 def chunk_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Split a document into section-aware, paragraph-aware chunks.
 
-    Target size: approximately 500 characters.
-    Overlap: approximately 80 characters.
+    Target size: approximately 750 characters.
+    Overlap: approximately 110 characters.
+
+    Args:
+        doc: Corpus document containing source, title, and text fields.
+
+    Returns:
+        Chunk dictionaries containing source, title, section, and text fields.
     """
     chunks: list[dict[str, Any]] = []
 
@@ -165,7 +164,15 @@ def chunk_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Batch-embed a list of texts using OpenAI's embedding model."""
+    """Embed texts with OpenAI and return embeddings in input order.
+
+    Args:
+        texts: Text strings to embed.
+
+    Returns:
+        A corresponding list of embedding vectors, or an empty list when texts
+        is empty.
+    """
     if not texts:
         return []
 
@@ -182,7 +189,10 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
 
 
 def setup_collection() -> None:
-    """Create or recreate the Qdrant collection."""
+    """Create or recreate the Qdrant collection.
+
+    Existing collection data is deleted by recreating the collection.
+    """
     qdrant.recreate_collection(
         collection_name=COLLECTION_NAME,
         vectors_config=VectorParams(
@@ -194,7 +204,11 @@ def setup_collection() -> None:
 
 
 def ingest_chunks(chunks: list[dict[str, Any]]) -> None:
-    """Embed every chunk (with title and section context) and upsert into Qdrant."""
+    """Embed chunks with title and section context and upsert them into Qdrant.
+
+    Args:
+        chunks: Chunk dictionaries to embed and ingest.
+    """
     if not chunks:
         print("No chunks to ingest.")
         return
@@ -221,8 +235,20 @@ def ingest_chunks(chunks: list[dict[str, Any]]) -> None:
     print(f"Successfully ingested {len(points)} chunks into Qdrant.")
 
 
-def retrieve(query: str, k: int = 6) -> list[dict[str, Any]]:
-    """Retrieve top-k chunks with balanced coverage across sub-queries."""
+def retrieve(query: str, k: int = 3) -> list[dict[str, Any]]:
+    """Retrieve up to k chunks for a query.
+
+    Compound questions containing "and" are split into two sub-queries.
+    Results are interleaved by rank to provide balanced coverage, and duplicate
+    chunks are removed.
+
+    Args:
+        query: User question to retrieve context for.
+        k: Maximum number of chunks to return.
+
+    Returns:
+        Retrieved chunk dictionaries with an added similarity score.
+    """
     sub_queries = [query]
     if " and " in query.lower():
         parts = [
@@ -272,8 +298,17 @@ If the excerpts don't contain the answer, say so plainly.
 Cite the source (story title + section) in your answer."""
 
 
-def answer(question: str, k: int = 10) -> dict[str, Any]:
-    """Retrieve relevant chunks and generate a grounded answer."""
+def answer(question: str, k: int = 3) -> dict[str, Any]:
+    """Retrieve relevant chunks and generate a grounded answer.
+
+    Args:
+        question: User question to answer.
+        k: Maximum number of chunks to retrieve for context.
+
+    Returns:
+        A dictionary containing the original question, generated answer,
+        de-duplicated story citations, and generation latency in milliseconds.
+    """
     start_time = time.perf_counter()
 
     retrieved_chunks = retrieve(question, k=k)
@@ -335,7 +370,7 @@ def validate_against(jsonl_path: Path) -> None:
 
     hits = 0
     for q in questions:
-        result = answer(q["question"], k=3)
+        result = answer(q["question"], k=5)
         cited_sources = {cit["source"] for cit in result["citations"]}
         source_hit = q["expected_source"] in cited_sources
 
@@ -391,7 +426,7 @@ def cmd_ask() -> None:
             return
         if not q:
             return
-        result = answer(q, k=3)
+        result = answer(q, k=5)
         print(f"\n{result['answer']}\n")
         print("  Sources:")
         for c in result["citations"]:
