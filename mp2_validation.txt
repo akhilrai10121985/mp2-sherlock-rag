@@ -1,0 +1,78 @@
+labsuser@vscode:~/learner$ python mp2_rag.py ingest
+→ Loading corpus…
+  5 documents loaded
+→ Chunking…
+  01_red_headed_league.txt: 14 chunks
+  02_speckled_band.txt: 15 chunks
+  03_blue_carbuncle.txt: 14 chunks
+  04_engineers_thumb.txt: 17 chunks
+  05_scandal_in_bohemia.txt: 20 chunks
+→ Total chunks: 80
+→ Setting up Qdrant collection…
+/voc/work/learner/mp2_rag.py:186: DeprecationWarning: `recreate_collection` method is deprecated and will be removed in the future. Use `collection_exists` to check collection existence and `create_collection` instead.
+  qdrant.recreate_collection(
+Collection 'mp2_sherlock' created successfully.
+→ Ingesting…
+Successfully ingested 80 chunks into Qdrant.
+
+✓ Done. Try: python mp2_rag.py ask
+
+labsuser@vscode:~/learner$ python mp2_rag.py ask 
+Mini-RAG over the Sherlock Holmes corpus.
+Type your question. Empty line or Ctrl-C to exit.
+
+? Why did the King of Bohemia want Sherlock Holmes to recover the photograph of Irene Adler?
+
+The King of Bohemia wanted Sherlock Holmes to recover the photograph of Irene Adler because it showed him and Adler together, which was a significant threat to his reputation. The King had been indiscreet and had possibly written compromising letters, but the photograph was the immediate concern. Irene Adler had threatened to send the photograph to the family of his fiancée on the day of the public announcement of their betrothal, which would have caused a scandal. This situation was urgent for the King, as he needed to prevent any damage to his impending marriage. 
+
+(Source: A Scandal in Bohemia — The Photograph)
+
+  Sources:
+    - A Scandal in Bohemia — Irene Adler Wins
+    - A Scandal in Bohemia — The Photograph
+  Latency: 5230.48ms
+  
+labsuser@vscode:~/learner$ python mp2_rag.py validate
+
+  Validating 2 questions from predefined_questions.jsonl…
+
+  ✓ q1_red_headed_league_assistant
+      Q: Who was the assistant working at Jabez Wilson's pawnshop, and what was his real identity?
+      Cited: 01_red_headed_league.txt
+      Expected: 01_red_headed_league.txt
+      Facts matched: 2/5
+      Latency: 4818.3ms
+
+  ✓ q2_speckled_band_murder_weapon
+      Q: What killed Julia Stoner at Stoke Moran, and how was the method discovered?
+      Cited: 02_speckled_band.txt, 04_engineers_thumb.txt
+      Expected: 02_speckled_band.txt
+      Facts matched: 1/6
+      Latency: 5164.8ms
+
+  Source-match: 2/2
+
+  Validating 3 questions from learner_questions.jsonl…
+
+  ✓ q3_blue_carbuncle_goose
+      Q: How did the blue carbuncle end up inside the goose, and how did Holmes trace the goose to its owner?
+      Cited: 03_blue_carbuncle.txt
+      Expected: 03_blue_carbuncle.txt
+      Facts matched: 7/7
+      Latency: 5305.83ms
+
+  ✓ q4_scandal_in_bohemia_photograph
+      Q: Why did the King of Bohemia want Sherlock Holmes to recover the photograph of Irene Adler?
+      Cited: 05_scandal_in_bohemia.txt
+      Expected: 05_scandal_in_bohemia.txt
+      Facts matched: 3/5
+      Latency: 4211.38ms
+
+  ✓ q5_engineers_thumb_hydraulic_press
+      Q: What happened to Victor Hatherley at the house where he was hired to inspect the hydraulic machinery, and how did he escape?
+      Cited: 04_engineers_thumb.txt
+      Expected: 04_engineers_thumb.txt
+      Facts matched: 2/8
+      Latency: 4825.75ms
+
+  Source-match: 3/3
